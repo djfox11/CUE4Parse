@@ -9,9 +9,22 @@ public class FInstancedStaticMeshInstanceData
 
     public readonly FTransform TransformData;
 
+    /// <summary>Per-instance lightmap/shadowmap atlas offsets (pre-4.20 layouts such as FF7R); zero otherwise.</summary>
+    public readonly FVector2D LightmapUVBias;
+    public readonly FVector2D ShadowmapUVBias;
+
     public FInstancedStaticMeshInstanceData(FArchive Ar)
     {
         Transform = new FMatrix(Ar);
+
+        if (Ar.Game == GAME_FinalFantasy7Remake)
+        {
+            // UE4.18 layout: FMatrix + LightmapUVBias + ShadowmapUVBias (80 bytes). Kept for lightmapped instances.
+            LightmapUVBias = Ar.Read<FVector2D>();
+            ShadowmapUVBias = Ar.Read<FVector2D>();
+            TransformData.SetFromMatrix(Transform);
+            return;
+        }
 
         Ar.Position += Ar.Game switch
         {

@@ -63,8 +63,13 @@ public class Struct
 public class SerializedStruct : Struct
 {
 
-    public SerializedStruct(TypeMappings? context, UStruct struc) : base(context, struc.Name, struc.ChildProperties.Length)
+    // Pre-4.25 Blueprint classes (e.g. FF7R on UE4.18) have no FField ChildProperties; their variables are
+    // UProperty exports listed in Children. Treat a missing list as "no Blueprint variables" so the native
+    // super class schema still applies, instead of throwing.
+    public SerializedStruct(TypeMappings? context, UStruct struc) : base(context, struc.Name, struc.ChildProperties?.Length ?? 0)
     {
+        if (struc.ChildProperties == null && struc.Children is { Length: > 0 })
+            Log.Warning("{0} declares {1} legacy UProperty children; they are not mapped and will be skipped", struc.Name, struc.Children.Length);
         Super = new Lazy<Struct?>(() =>
         {
             //if (struc.SuperStruct.TryLoad<UStruct>(out var superStruct))
@@ -88,7 +93,7 @@ public class SerializedStruct : Struct
             return null;
         });
         Properties = new Dictionary<int, PropertyInfo>();
-        for (var i = 0; i < struc.ChildProperties.Length; i++)
+        for (var i = 0; i < (struc.ChildProperties?.Length ?? 0); i++)
         {
             var prop = (FProperty) struc.ChildProperties[i];
             var propInfo = new PropertyInfo(Math.Min(i, prop.ArrayDim - 1), prop.Name.Text, new PropertyType(prop), prop.ArrayDim);

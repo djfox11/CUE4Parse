@@ -48,6 +48,13 @@ public class FTexturePlatformData
     public readonly FOptTexturePlatformData OptData;
     public readonly int FirstMipToSerialize;
     public FTexture2DMipMap[] Mips;
+
+    /// <summary>FF7R: number of leading mips stored in the .ubulk (from the extended header).</summary>
+    public int FF7RBulkMipCount;
+    /// <summary>FF7R: inline blob holding all small mips back to back, starting at its SizeX x SizeY.</summary>
+    public FTexture2DMipMap? FF7RPackedMipTail;
+    public int FF7RPackedMipTailSlices;
+    public int FF7RPackedMipTailCount;
     public readonly FVirtualTextureBuiltData? VTData;
     public readonly FSharedImage? CPUCopy;
 
@@ -96,11 +103,15 @@ public class FTexturePlatformData
         PixelFormat = Ar.Game == GAME_GearsOfWar4 ? Ar.ReadFName().Text : Ar.ReadFString();
 
         if (Ar.Game == GAME_DragonQuestXI) Ar.Position += 4;
-        if (Ar.Game == GAME_FinalFantasy7Remake && (PackedData & 0xffff) == 16384)
+        // FF7R (UE4.18 fork) sets bit 30 of PackedData to flag a 3-int header here. UE4.18 has no OptData/CPU copy,
+        // so those later checks must not fire for FF7R. Layout: unk0, unk1, number of mips stored in the .ubulk.
+        var ff7rExtendedHeader = Ar.Game == GAME_FinalFantasy7Remake &&
+                                 ((PackedData & 0xffff) == 16384 || (PackedData & (1u << 30)) != 0);
+        if (ff7rExtendedHeader)
         {
             var unk0 = Ar.Read<int>();
             var unk1 = Ar.Read<int>();
-            var mapNum = Ar.Read<int>();
+            FF7RBulkMipCount = Ar.Read<int>();
         }
 
         if (Ar.Game is GAME_DeadIsland2)
@@ -122,14 +133,14 @@ public class FTexturePlatformData
 
         if (Ar.Game is GAME_MonsterHunterOutlanders) Ar.Position += 8; // TextureContentHash
 
-        if (HasOptData())
+        if (HasOptData() && Ar.Game != GAME_FinalFantasy7Remake)
         {
             if (Ar.Game == GAME_MidnightSuns) Ar.Position += 4;
             if (Ar.Game == GAME_Psychonauts2) Ar.Position += 24;
             OptData = Ar.Read<FOptTexturePlatformData>();
         }
 
-        if (HasCpuCopy()) // 5.4+
+        if (HasCpuCopy() && Ar.Game != GAME_FinalFantasy7Remake) // 5.4+
         {
             CPUCopy = new FSharedImage(Ar);
         }
@@ -140,14 +151,11 @@ public class FTexturePlatformData
 
         if (Ar.Game == GAME_FinalFantasy7Remake)
         {
-            var firstMip = new FTexture2DMipMap(Ar);
-            var val = Ar.Read<int>();
-            if (val != PackedData)
-            {
-                // oh no
-            }
-
-            Ar.Position += 4;
+            // Packed mip tail: one inline bulk blob holding every mip from (SizeX x SizeY) down to 1x1, back to back.
+            // The matching entries in Mips below are BULKDATA_Unused, so this is the only copy of the small mips.
+            FF7RPackedMipTail = new FTexture2DMipMap(Ar, bSerializeMipData);
+            FF7RPackedMipTailSlices = Ar.Read<int>();
+            FF7RPackedMipTailCount = Ar.Read<int>();
         }
 
         if (Ar.Game == GAME_DaysGone) Ar.Position += 8;

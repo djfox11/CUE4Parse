@@ -15,9 +15,41 @@ public class UReflectionCaptureComponent : USceneComponent
     public float AverageBrightness = 1.0f;
     public FReflectionCaptureMapBuildData? LegacyMapBuildData;
 
+    /// <summary>FF7R: log2 scale of the encoded data (0 to ~10): radiance = texel x 2^value, so bright captures fit BC6H.</summary>
+    public float FF7RLog2Scale;
+    /// <summary>FF7R: BC6H cubemap payload stored as a 2D image (see <see cref="FF7RRowPitch"/>).</summary>
+    public byte[]? FF7REncodedData;
+    public int FF7RCubemapSize;
+    /// <summary>FF7R: bytes per row of 4x4 blocks. Each mip holds the 6 faces stacked vertically; rows narrower than
+    /// the pitch are zero-padded.</summary>
+    public int FF7RRowPitch;
+
     override public void Deserialize(FAssetArchive Ar, long validPos)
     {
         base.Deserialize(Ar, validPos);
+
+        if (Ar.Game == EGame.GAME_FinalFantasy7Remake)
+        {
+            // bLegacy, AverageBrightness, log2 scale, formats { FName, bHasData, CubemapSize, RowPitch, byte[] }.
+            bLegacy = Ar.ReadBoolean();
+            if (!bLegacy) return;
+            AverageBrightness = Ar.Read<float>();
+            FF7RLog2Scale = Ar.Read<float>();
+            var count = Ar.Read<int>();
+            for (var i = 0; i < count; i++)
+            {
+                Ar.ReadFName();
+                if (!Ar.ReadBoolean()) continue;
+                var size = Ar.Read<int>();
+                var pitch = Ar.Read<int>();
+                var data = Ar.ReadArray<byte>();
+                if (FF7REncodedData != null) continue;
+                FF7RCubemapSize = size;
+                FF7RRowPitch = pitch;
+                FF7REncodedData = data;
+            }
+            return;
+        }
 
         if (FReflectionCaptureObjectVersion.Get(Ar) < FReflectionCaptureObjectVersion.Type.MoveReflectionCaptureDataToMapBuildData)
         {
@@ -100,6 +132,17 @@ public class UReflectionCaptureComponent : USceneComponent
         serializer.Serialize(writer, SavedVersion);
         writer.WritePropertyName(nameof(AverageBrightness));
         writer.WriteValue(AverageBrightness);
+        if (FF7REncodedData is not null)
+        {
+            writer.WritePropertyName(nameof(FF7RLog2Scale));
+            writer.WriteValue(FF7RLog2Scale);
+            writer.WritePropertyName(nameof(FF7RCubemapSize));
+            writer.WriteValue(FF7RCubemapSize);
+            writer.WritePropertyName(nameof(FF7RRowPitch));
+            writer.WriteValue(FF7RRowPitch);
+            writer.WritePropertyName("FF7REncodedDataLength");
+            writer.WriteValue(FF7REncodedData.Length);
+        }
         if (LegacyMapBuildData is not null)
         {
             writer.WritePropertyName(nameof(LegacyMapBuildData));
