@@ -44,6 +44,7 @@ public class FTexturePlatformData
     public readonly int SizeX;
     public readonly int SizeY;
     public readonly uint PackedData; // NumSlices: 1 for simple texture, 6 for cubemap - 6 textures are joined into one
+    public bool FF7RPs4Tiled { get; }
     public readonly string PixelFormat;
     public readonly FOptTexturePlatformData OptData;
     public readonly int FirstMipToSerialize;
@@ -105,7 +106,8 @@ public class FTexturePlatformData
         if (Ar.Game == GAME_DragonQuestXI) Ar.Position += 4;
         // FF7R (UE4.18 fork) sets bit 30 of PackedData to flag a 3-int header here. UE4.18 has no OptData/CPU copy,
         // so those later checks must not fire for FF7R. Layout: unk0, unk1, number of mips stored in the .ubulk.
-        var ff7rExtendedHeader = Ar.Game == GAME_FinalFantasy7Remake &&
+        FF7RPs4Tiled = Ar.Game == GAME_FinalFantasy7Remake && Ar.Versions.Platform == ETexturePlatform.XboxAndPlaystation4;
+        var ff7rExtendedHeader = Ar.Game == GAME_FinalFantasy7Remake && !FF7RPs4Tiled &&
                                  ((PackedData & 0xffff) == 16384 || (PackedData & (1u << 30)) != 0);
         if (ff7rExtendedHeader)
         {
@@ -149,7 +151,7 @@ public class FTexturePlatformData
 
         var mipCount = Ar.Read<int>();
 
-        if (Ar.Game == GAME_FinalFantasy7Remake)
+        if (Ar.Game == GAME_FinalFantasy7Remake && !FF7RPs4Tiled)
         {
             // Packed mip tail: one inline bulk blob holding every mip from (SizeX x SizeY) down to 1x1, back to back.
             // The matching entries in Mips below are BULKDATA_Unused, so this is the only copy of the small mips.

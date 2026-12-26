@@ -97,6 +97,25 @@ public partial class USkeletalMesh : USkinnedAsset, IAssetUserData
                 GAME_GameForPeace => GFPSerializeLODModels(Ar),
                 _ => Ar.ReadArray(() => new FStaticLODModel(Ar, bHasVertexColors)),
             };
+
+            // Optional copy of the final LOD with global bone indices, before dummyObjs.
+            if (Ar.Game == GAME_FinalFantasy7Remake && Ar.Versions.Platform == Texture.ETexturePlatform.XboxAndPlaystation4
+                && Ar.ReadBoolean())
+            {
+                void SkipRecords(int stride)
+                {
+                    if (validPos - Ar.Position < 4) throw new InvalidDataException("Truncated FF7R mesh trailer");
+                    int count = Ar.Read<int>();
+                    if (count < 0 || (long)count * stride > validPos - Ar.Position)
+                        throw new InvalidDataException("Invalid FF7R mesh trailer count");
+                    Ar.Position += (long)count * stride;
+                }
+                SkipRecords(12); // float3 positions
+                SkipRecords(12); // four uint16 bones and four byte weights
+                SkipRecords(6);  // uint16 triangles
+                if (validPos - Ar.Position < 8) throw new InvalidDataException("Truncated FF7R mesh trailer");
+                Ar.Position += 4; // unknown float
+            }
         }
         else // this part is actually FSkeletalMeshRenderData::Serialize
         {

@@ -17,6 +17,7 @@ public class UReflectionCaptureComponent : USceneComponent
 
     /// <summary>FF7R: log2 scale of the encoded data (0 to ~10): radiance = texel x 2^value, so bright captures fit BC6H.</summary>
     public float FF7RLog2Scale;
+    public bool FF7RPs4Tiled;
     /// <summary>FF7R: BC6H cubemap payload stored as a 2D image (see <see cref="FF7RRowPitch"/>).</summary>
     public byte[]? FF7REncodedData;
     public int FF7RCubemapSize;
@@ -34,7 +35,8 @@ public class UReflectionCaptureComponent : USceneComponent
             bLegacy = Ar.ReadBoolean();
             if (!bLegacy) return;
             AverageBrightness = Ar.Read<float>();
-            FF7RLog2Scale = Ar.Read<float>();
+            FF7RPs4Tiled = Ar.Versions.Platform == Texture.ETexturePlatform.XboxAndPlaystation4;
+            if (!FF7RPs4Tiled) FF7RLog2Scale = Ar.Read<float>();
             var count = Ar.Read<int>();
             for (var i = 0; i < count; i++)
             {
@@ -45,7 +47,7 @@ public class UReflectionCaptureComponent : USceneComponent
                 var data = Ar.ReadArray<byte>();
                 if (FF7REncodedData != null) continue;
                 FF7RCubemapSize = size;
-                FF7RRowPitch = pitch;
+                FF7RRowPitch = FF7RPs4Tiled ? 0 : pitch; // console metadata is not a linear pitch
                 FF7REncodedData = data;
             }
             return;
