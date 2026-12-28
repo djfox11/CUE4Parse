@@ -343,24 +343,15 @@ public class FStaticLODModel
 
                 if (Ar.Game == GAME_FinalFantasy7Remake)
                 {
-                    // Stripped PS4 LODs have no placeholder. The next bytes may be the
-                    // extra vertex data, another LOD header or the mesh-level trailer.
-                    var ps4 = Ar.Versions.Platform == Texture.ETexturePlatform.XboxAndPlaystation4;
-                    if (!ps4 || !stripDataFlags.IsClassDataStripped((byte) EClassDataStripFlag.CDSF_AdjacencyData))
+                    var checkInt = Ar.Read<int>();
+                    if (checkInt >= 10)
                     {
-                        if (Ar.Read<int>() >= 10)
-                        {
-                            Ar.Position -= 4;
-                            AdjacencyIndexBuffer = new FMultisizeIndexContainer(Ar);
-                        }
+                        Ar.Position -= 4;
+                        AdjacencyIndexBuffer = new FMultisizeIndexContainer(Ar);
                     }
 
-                    var checkInt = Ar.Read<int>();
-                    if (checkInt is 0 or 1)
-                    {
-                        if (ps4) Ar.Position -= 4; // read once after all LODs
-                        return;
-                    }
+                    checkInt = Ar.Read<int>();
+                    if (checkInt is 0 or 1) return;
                     Ar.Position -= 4;
 
                     var internalStripFlags = new FStripDataFlags(Ar);
